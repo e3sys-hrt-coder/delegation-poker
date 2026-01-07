@@ -108,6 +108,16 @@ io.on("connection", (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
       return;
     }
 
+    const existingParticipant = room.participants.get(socket.id);
+    if (existingParticipant) {
+      socketToRoom.set(socket.id, code);
+      socket.join(code);
+      console.log(`${existingParticipant.name} rejoined room ${code}`);
+      callback({ success: true });
+      socket.emit("roomState", getRoomState(room));
+      return;
+    }
+
     const existingNames = Array.from(room.participants.values()).map((p) => p.name.toLowerCase());
     if (existingNames.includes(name.toLowerCase())) {
       callback({ success: false, error: "Name already taken in this room" });

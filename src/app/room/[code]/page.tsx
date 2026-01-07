@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { getSocket, connectSocket, disconnectSocket } from "@/lib/socket";
+import { getSocket, connectSocket } from "@/lib/socket";
 import { ParticipantList, VotingArea, Results, TopicInput } from "@/components";
 import type { RoomState, DelegationLevel, VoteResult, Participant } from "@/types";
 
@@ -87,24 +87,26 @@ export default function RoomPage() {
       return;
     }
 
-    connectSocket();
     const socket = getSocket();
 
-    socket.on("connect", () => {
-      setIsConnected(true);
-      setSocketId(socket.id || null);
-
+    const joinRoom = () => {
       socket.emit("joinRoom", roomCode, userName, (response) => {
         if (!response.success) {
           setError(response.error || "Failed to join room");
           setTimeout(() => router.push("/"), 2000);
         }
       });
-    });
+    };
 
-    socket.on("disconnect", () => {
+    const onConnect = () => {
+      setIsConnected(true);
+      setSocketId(socket.id || null);
+      joinRoom();
+    };
+
+    const onDisconnect = () => {
       setIsConnected(false);
-    });
+    };
 
     socket.on("roomState", handleRoomState);
     socket.on("participantJoined", handleParticipantJoined);
@@ -114,10 +116,18 @@ export default function RoomPage() {
     socket.on("topicChanged", handleTopicChanged);
     socket.on("error", handleError);
     socket.on("roomClosed", handleRoomClosed);
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+
+    connectSocket();
+
+    if (socket.connected) {
+      onConnect();
+    }
 
     return () => {
-      socket.off("connect");
-      socket.off("disconnect");
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
       socket.off("roomState", handleRoomState);
       socket.off("participantJoined", handleParticipantJoined);
       socket.off("participantLeft", handleParticipantLeft);
@@ -126,7 +136,6 @@ export default function RoomPage() {
       socket.off("topicChanged", handleTopicChanged);
       socket.off("error", handleError);
       socket.off("roomClosed", handleRoomClosed);
-      disconnectSocket();
     };
   }, [
     roomCode,
